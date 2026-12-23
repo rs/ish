@@ -1,4 +1,5 @@
 import AppIntents
+import OSLog
 import SwiftUI
 import UIKit
 
@@ -20,9 +21,16 @@ struct ISHShortcuts: AppShortcutsProvider {
 @MainActor @objc(ISHShortcutUI) final class ISHShortcutUI: NSObject {
     @objc static func refresh() {
         ISHShortcuts.updateAppShortcutParameters()
+        // Record only app metadata. Scripts and their output stay out of the log.
+        let bundle = Bundle.main
+        let log = Logger(subsystem: bundle.bundleIdentifier ?? "iSH", category: "Shortcuts")
+        let metadata = bundle.url(forResource: "extract", withExtension: "actionsdata",
+                                  subdirectory: "Metadata.appintents") != nil
+        log.notice("Requested refresh for \(ISHShortcuts.appShortcuts.count) shortcut(s), metadata present: \(metadata)")
     }
 
     @objc static func settingsHeader() -> UIView {
+        refresh()
         let button = ShortcutsUIButton(style: .automatic)
         let size = button.sizeThatFits(CGSize(width: 320, height: 64))
         let header = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: max(44, size.height) + 16))
@@ -45,6 +53,8 @@ struct RunScriptIntent: AppIntent {
         "Review and run a shell script in your current iSH filesystem. Returns standard output and errors as text. Scripts have 20 seconds and 64 KiB of output.",
         categoryName: "Scripting", searchKeywords: ["iSH", "script", "shell", "command", "terminal"]
     )
+    // Only the main application owns the running guest and its terminals.
+    static var allowedExecutionTargets: IntentExecutionTargets { .main }
     static var authenticationPolicy: IntentAuthenticationPolicy { .requiresLocalDeviceAuthentication }
     static var supportedModes: IntentModes { .background }
 

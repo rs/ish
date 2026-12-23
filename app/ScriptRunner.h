@@ -12,6 +12,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface ISHScriptRun : NSObject
 + (void)installShellIntegration;
 #if TARGET_OS_IOS
++ (void)refreshShortcutsOnce;
 + (nullable UIView *)shortcutsSettingsHeader;
 #endif
 + (void)selectTerminal:(nullable id<ISHShellTerminal>)terminal;

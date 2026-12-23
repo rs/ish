@@ -78,13 +78,18 @@ static void shellDone(uint64_t job, int status) {
     ish_script_read = shellRead;
     ish_script_write = shellWrite;
     ish_script_done = shellDone;
-#if TARGET_OS_IOS
-    if (@available(iOS 27.0, *))
-        [ISHShortcutUI refresh];
-#endif
 }
 
 #if TARGET_OS_IOS
++ (void)refreshShortcutsOnce {
+    if (@available(iOS 27.0, *)) {
+        static dispatch_once_t once;
+        dispatch_once(&once, ^{
+            [ISHShortcutUI refresh];
+        });
+    }
+}
+
 + (UIView *)shortcutsSettingsHeader {
     if (@available(iOS 27.0, *))
         return [ISHShortcutUI settingsHeader];

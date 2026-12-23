@@ -56,8 +56,11 @@ static NSString *const TerminalUUID = @"TerminalUUID";
     TerminalViewController *terminalViewController = (TerminalViewController *) self.window.rootViewController;;
     currentTerminalViewController = terminalViewController;
 #if !ISH_LINUX
-    if ([terminalViewController isKindOfClass:TerminalViewController.class])
+    if ([terminalViewController isKindOfClass:TerminalViewController.class]) {
         [ISHScriptRun selectTerminal:terminalViewController.terminal];
+        // Wait until the first normal foreground scene has finished launching.
+        [ISHScriptRun refreshShortcutsOnce];
+    }
 #endif
 }
 
