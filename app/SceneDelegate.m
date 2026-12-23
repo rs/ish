@@ -55,6 +55,10 @@ static NSString *const TerminalUUID = @"TerminalUUID";
 - (void)sceneDidBecomeActive:(UIScene *)scene {
     TerminalViewController *terminalViewController = (TerminalViewController *) self.window.rootViewController;;
     currentTerminalViewController = terminalViewController;
+#if !ISH_LINUX
+    if ([terminalViewController isKindOfClass:TerminalViewController.class])
+        [ISHScriptRun selectTerminal:terminalViewController.terminal];
+#endif
 }
 
 - (void)sceneWillResignActive:(UIScene *)scene {

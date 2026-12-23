@@ -1,4 +1,6 @@
 #include "fs/proc.h"
+#include "fs/tty.h"
+#include "kernel/task.h"
 #include "fs/proc/ish.h"
 #include "kernel/errno.h"
 #include <stdbool.h>
@@ -160,7 +162,87 @@ static int proc_ish_show_version(struct proc_entry *UNUSED(entry), struct proc_d
     return 0;
 }
 
+ssize_t (*ish_script_read)(uint64_t job, void *buf, size_t count, off_t off);
+ssize_t (*ish_script_write)(uint64_t job, const void *buf, size_t count);
+void (*ish_script_done)(uint64_t job, int status);
+
+// ENV is sourced once by the default interactive Alpine login shell. Mark
+// PS1 with OSC 133 A, leaving secondary prompts and the user's files alone.
+static int show_interactive(struct proc_entry *UNUSED(entry), struct proc_data *buf) {
+    proc_printf(buf, "unset ENV\n");
+    if (!ish_script_read || (strcmp(current->comm, "ash") && strcmp(current->comm, "sh")))
+        return 0;
+    lock(&pids_lock);
+    struct tty *tty = current->group->tty;
+    if (tty) {
+        lock(&tty->lock);
+        if (!tty->shell_pid && tty->fg_group == current->pid &&
+                (current->pid == tty->session ||
+                 (current->parent && current->parent->pid == tty->session))) {
+            tty->shell_pid = current->pid;
+        }
+        if (tty->shell_pid == current->pid)
+            proc_printf(buf, "PS1='\\[\\e]133;A\\a\\]'\"$PS1\"\n");
+        unlock(&tty->lock);
+    }
+    unlock(&pids_lock);
+    return 0;
+}
+
+static int show_run(struct proc_entry *UNUSED(entry), struct proc_data *buf) {
+    if (current->job_shell && current->job_id)
+        proc_printf(buf, ". /proc/ish/script </dev/null >/proc/ish/output 2>&1\n"
+                         "command printf '%%d' \"$?\" >/proc/ish/status\n");
+    return 0;
+}
+
+static int show_empty(struct proc_entry *UNUSED(entry), struct proc_data *UNUSED(buf)) {
+    return 0;
+}
+
+static ssize_t read_script(struct proc_entry *UNUSED(entry), struct proc_data *buf, off_t off) {
+    if (!current->job_shell || !current->job_id || !ish_script_read)
+        return _EPERM;
+    return ish_script_read(current->job_id, buf->data, buf->size, off);
+}
+
+static ssize_t write_output(struct proc_entry *UNUSED(entry), struct proc_data *buf, off_t UNUSED(off)) {
+    if (!current->job_id || !ish_script_write)
+        return _EPERM;
+    return ish_script_write(current->job_id, buf->data, buf->size);
+}
+
+void ish_shell_complete(int status) {
+    lock(&pids_lock);
+    uint64_t job = current->job_id;
+    current->job_id = 0;
+    current->job_shell = current->job_cancelled = false;
+    unlock(&pids_lock);
+    if (job && ish_script_done)
+        ish_script_done(job, status << 8);
+}
+
+static ssize_t write_status(struct proc_entry *UNUSED(entry), struct proc_data *buf, off_t UNUSED(off)) {
+    if (!current->job_shell || !current->job_id || !buf->size || buf->size > 3)
+        return _EPERM;
+    int status = 0;
+    for (size_t i = 0; i < buf->size; i++) {
+        if (buf->data[i] < '0' || buf->data[i] > '9')
+            return _EINVAL;
+        status = status * 10 + buf->data[i] - '0';
+    }
+    if (status > 255)
+        return _EINVAL;
+    ish_shell_complete(status);
+    return buf->size;
+}
+
 struct proc_children proc_ish_children = PROC_CHILDREN({
+    {"interactive", 0400, .show = show_interactive},
+    {"run", 0400, .show = show_run},
+    {"script", 0400, .show = show_empty, .pread = read_script},
+    {"output", 0200, .show = show_empty, .pwrite = write_output},
+    {"status", 0200, .show = show_empty, .pwrite = write_status},
     {"colors", .show = proc_ish_show_colors},
     {".defaults", S_IFDIR, .readdir = proc_ish_underlying_defaults_readdir},
     {"defaults", S_IFDIR, .readdir = proc_ish_defaults_readdir},

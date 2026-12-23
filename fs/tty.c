@@ -5,6 +5,8 @@
 #include "fs/poll.h"
 #include "fs/tty.h"
 #include "fs/devices.h"
+#include "fs/proc/ish.h"
+#include <stdatomic.h>
 
 extern struct tty_driver pty_master;
 extern struct tty_driver pty_slave;
@@ -31,6 +33,8 @@ struct tty *tty_alloc(struct tty_driver *driver, int type, int num) {
     tty->ever_opened = false;
     tty->session = 0;
     tty->fg_group = 0;
+    tty->shell_pid = tty->prompt_id = 0;
+    tty->fresh_line = tty->cursor_query = tty->prompt_polled = false;
     list_init(&tty->fds);
 
     tty->termios.iflags = ICRNL_ | IXON_;
@@ -216,6 +220,77 @@ static void tty_input_wakeup(struct tty *tty) {
     tty_poll_wakeup(tty, POLL_READ);
 }
 
+static void invalidate_prompt(struct tty *tty) {
+    tty->prompt_id = 0;
+    tty->fresh_line = tty->cursor_query = tty->prompt_polled = false;
+}
+
+// BusyBox asks xterm where the cursor is as part of drawing a prompt.
+// Allow exactly one reply to that request. All other input consumes it.
+static bool cursor_reply(const char *s, size_t n) {
+    if (n < 6 || n > 14 || s[0] != '\033' || s[1] != '[' || s[n - 1] != 'R')
+        return false;
+    size_t i = 2;
+    while (s[i] >= '0' && s[i] <= '9')
+        i++;
+    if (i == 2 || s[i++] != ';' || i >= n - 1)
+        return false;
+    while (s[i] >= '0' && s[i] <= '9')
+        i++;
+    return i == n - 1;
+}
+
+// A prompt can be redrawn while editing, for example after Ctrl-L. Only
+// accept the first primary prompt after entering raw mode, then wait for
+// the registered shell itself to poll for input on an empty line.
+static void shell_prompt_written(struct tty *tty, const void *buf, size_t size) {
+    static const char marker[] = "\033]133;A\007";
+    static _Atomic uint64_t sequence;
+    if (!tty->fresh_line || !size)
+        return;
+    tty->fresh_line = false;
+    if (tty->bufsize || tty->fg_group != tty->shell_pid ||
+            (strcmp(current->comm, "ash") && strcmp(current->comm, "sh")) ||
+            size < sizeof(marker) - 1 || memcmp(buf, marker, sizeof(marker) - 1))
+        return;
+    tty->cursor_query = !memcmp((const char *) buf + size - 4, "\033[6n", 4);
+    tty->prompt_id = ++sequence;
+}
+
+uint64_t tty_shell_prompt(struct tty *tty, uint64_t expected, uint64_t job_id) {
+    uint64_t result = 0;
+    lock(&pids_lock);
+    lock(&tty->lock);
+    struct task *shell = pid_get_task(tty->shell_pid);
+    if (!shell || shell->job_id || shell->exiting || !tty->prompt_id ||
+            !tty->prompt_polled || tty->bufsize || tty->hung_up ||
+            tty->fg_group != shell->pid || shell->group->pgid != shell->pid ||
+            shell->group->sid != tty->session || shell->group->tty != tty ||
+            (tty->termios.lflags & (ICANON_ | ECHO_)))
+        goto out;
+    if (!job_id) {
+        result = tty->prompt_id;
+        goto out;
+    }
+    if (expected != tty->prompt_id)
+        goto out;
+    // Never paste script text. The shell reads it from a job-scoped
+    // virtual file. Reserve the entire line under the input lock.
+    static const char command[] = " . /proc/ish/run\n";
+    result = tty->prompt_id;
+    invalidate_prompt(tty);
+    shell->job_id = job_id;
+    shell->job_shell = true;
+    memcpy(tty->buf, command, sizeof(command) - 1);
+    tty->bufsize = sizeof(command) - 1;
+out:
+    unlock(&pids_lock);
+    if (job_id && result)
+        tty_input_wakeup(tty);
+    unlock(&tty->lock);
+    return result;
+}
+
 static int tty_push_char(struct tty *tty, char ch, bool flag, int blocking) {
     while (tty->bufsize >= sizeof(tty->buf)) {
         if (!blocking)
@@ -262,6 +337,12 @@ ssize_t tty_input(struct tty *tty, const char *input, size_t size, bool blocking
     sigset_t_ queue = 0; // to prevent having to lock tty->lock and pids_lock at the same time
 
     lock(&tty->lock);
+    if (tty->shell_pid && size) {
+        if (tty->cursor_query && cursor_reply(input, size))
+            tty->cursor_query = tty->prompt_polled = false;
+        else
+            invalidate_prompt(tty);
+    }
     dword_t lflags = tty->termios.lflags;
     dword_t iflags = tty->termios.iflags;
     unsigned char *cc = tty->termios.cc;
@@ -545,6 +626,15 @@ static ssize_t tty_write(struct fd *fd, const void *buf, size_t bufsize) {
         return _EIO;
     }
 
+    if (tty->shell_pid && current && current->pid == tty->shell_pid) {
+        shell_prompt_written(tty, buf, bufsize);
+        if (tty->prompt_id && current->job_shell) {
+            // Syntax errors and Ctrl-C can bypass the status command.
+            unlock(&tty->lock);
+            ish_shell_complete(1);
+            lock(&tty->lock);
+        }
+    }
     bool blocking = !(fd->flags & O_NONBLOCK_);
     dword_t oflags = tty->termios.oflags;
     // we have to unlock it now to avoid lock ordering problems with ptys
@@ -582,6 +672,8 @@ static ssize_t tty_write(struct fd *fd, const void *buf, size_t bufsize) {
 static int tty_poll(struct fd *fd) {
     struct tty *tty = fd->tty;
     lock(&tty->lock);
+    if (tty->prompt_id && !tty->bufsize && current && current->pid == tty->shell_pid)
+        tty->prompt_polled = true;
     int types = 0;
     types |= POLL_WRITE; // FIXME now that we have ptys, you can't always write without blocking
     if (tty->hung_up) {
@@ -700,6 +792,12 @@ static int tty_mode_ioctl(struct tty *in_tty, int cmd, void *arg) {
         case TCSETSW_:
             // we have no output buffer currently
         case TCSETS_:
+            if (tty->shell_pid) {
+                invalidate_prompt(tty);
+                tty->fresh_line = current->pid == tty->shell_pid &&
+                    (tty->termios.lflags & ICANON_) &&
+                    !(((struct termios_ *) arg)->lflags & (ICANON_ | ECHO_));
+            }
             tty->termios = *(struct termios_ *) arg;
             break;
 
@@ -768,6 +866,7 @@ static int tty_ioctl(struct fd *fd, int cmd, void *arg) {
                 break;
             }
             // TODO group must be in the right session
+            invalidate_prompt(tty);
             tty->fg_group = *(dword_t *) arg;
             STRACE("tty group set to = %d\n", tty->fg_group);
             break;

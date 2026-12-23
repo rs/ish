@@ -115,6 +115,26 @@ static NSMapTable<NSUUID *, Terminal *> *terminalsByUUID;
 }
 
 #if !ISH_LINUX
+- (uint64_t)scriptPrompt:(uint64_t)expected job:(uint64_t)job {
+    // Cleanup clears the terminal's weak tty pointer under this lock.
+    lock(&ttys_lock);
+    struct tty *tty = self.tty;
+    if (tty) {
+        lock(&tty->lock);
+        tty->refcount++;
+        unlock(&tty->lock);
+    }
+    unlock(&ttys_lock);
+    if (!tty)
+        return 0;
+    // tty_shell_prompt takes pids_lock, which must precede ttys_lock.
+    uint64_t prompt = tty_shell_prompt(tty, expected, job);
+    lock(&ttys_lock);
+    tty_release(tty);
+    unlock(&ttys_lock);
+    return prompt;
+}
+
 + (Terminal *)createPseudoTerminal:(struct tty **)tty {
     *tty = pty_open_fake(&ios_pty_driver);
     if (IS_ERR(*tty))

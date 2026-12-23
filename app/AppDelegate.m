@@ -11,6 +11,9 @@
 #import <SystemConfiguration/SystemConfiguration.h>
 #import "AboutViewController.h"
 #import "AppDelegate.h"
+#if !ISH_LINUX
+#import "ScriptRunner.h"
+#endif
 #import "AppGroup.h"
 #import "CurrentRoot.h"
 #import "ExceptionExfiltrator.h"
@@ -42,6 +45,11 @@
 
 #if !ISH_LINUX
 static void ios_handle_exit(struct task *task, int code) {
+    if (task->job_id) {
+        ISHScriptDidExit(task->job_id, task->job_shell ? 0 : task->tgid, code);
+        if (!task->job_shell)
+            return;
+    }
     // we are interested in init and in children of init
     // this is called with pids_lock as an implementation side effect, please do not cite as an example of good API design
     if (task->parent != NULL && task->parent->parent != NULL)
@@ -113,6 +121,7 @@ static NSString *const kSkipStartupMessage = @"Skip Startup Message";
 
     [self configureDns];
     
+    [ISHScriptRun installShellIntegration];
     exit_hook = ios_handle_exit;
     die_handler = ios_handle_die;
 #if !TARGET_OS_SIMULATOR
