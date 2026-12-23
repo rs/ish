@@ -1,6 +1,7 @@
 #import "ScriptRunner.h"
 #if TARGET_OS_IOS
 #import "AppDelegate.h"
+#import "iSH-Swift.h"
 #endif
 #include <sys/stat.h>
 #include "kernel/calls.h"
@@ -77,7 +78,19 @@ static void shellDone(uint64_t job, int status) {
     ish_script_read = shellRead;
     ish_script_write = shellWrite;
     ish_script_done = shellDone;
+#if TARGET_OS_IOS
+    if (@available(iOS 27.0, *))
+        [ISHShortcutUI refresh];
+#endif
 }
+
+#if TARGET_OS_IOS
++ (UIView *)shortcutsSettingsHeader {
+    if (@available(iOS 27.0, *))
+        return [ISHShortcutUI settingsHeader];
+    return nil;
+}
+#endif
 
 + (void)selectTerminal:(id<ISHShellTerminal>)terminal {
     selectedTerminal = terminal;

@@ -3,11 +3,47 @@ import SwiftUI
 import UIKit
 
 @available(iOS 27.0, *)
+struct ISHShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: RunScriptIntent(),
+            phrases: ["Run a script in \(.applicationName)"],
+            shortTitle: "Run Script",
+            systemImageName: "terminal"
+        )
+    }
+}
+
+// UIKit entry points for the app target. Opening the Shortcuts page never
+// supplies a script or skips the intent's review.
+@available(iOS 27.0, *)
+@MainActor @objc(ISHShortcutUI) final class ISHShortcutUI: NSObject {
+    @objc static func refresh() {
+        ISHShortcuts.updateAppShortcutParameters()
+    }
+
+    @objc static func settingsHeader() -> UIView {
+        let button = ShortcutsUIButton(style: .automatic)
+        let size = button.sizeThatFits(CGSize(width: 320, height: 64))
+        let header = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: max(44, size.height) + 16))
+        button.translatesAutoresizingMaskIntoConstraints = false
+        header.addSubview(button)
+        NSLayoutConstraint.activate([
+            button.centerXAnchor.constraint(equalTo: header.centerXAnchor),
+            button.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            button.widthAnchor.constraint(lessThanOrEqualTo: header.widthAnchor, constant: -24),
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+        ])
+        return header
+    }
+}
+
+@available(iOS 27.0, *)
 struct RunScriptIntent: AppIntent {
     static let title: LocalizedStringResource = "Run Script in iSH"
     static let description = IntentDescription(
         "Review and run a shell script in your current iSH filesystem. Returns standard output and errors as text. Scripts have 20 seconds and 64 KiB of output.",
-        categoryName: "Scripting", searchKeywords: ["shell", "command", "terminal"]
+        categoryName: "Scripting", searchKeywords: ["iSH", "script", "shell", "command", "terminal"]
     )
     static var authenticationPolicy: IntentAuthenticationPolicy { .requiresLocalDeviceAuthentication }
     static var supportedModes: IntentModes { .background }

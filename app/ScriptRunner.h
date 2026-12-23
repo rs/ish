@@ -1,5 +1,7 @@
 #import <Foundation/Foundation.h>
 
+@class UIView;
+
 NS_ASSUME_NONNULL_BEGIN
 
 @protocol ISHShellTerminal <NSObject>
@@ -9,6 +11,9 @@ NS_ASSUME_NONNULL_BEGIN
 // One instance per approved invocation. No shell is started by initialization.
 @interface ISHScriptRun : NSObject
 + (void)installShellIntegration;
+#if TARGET_OS_IOS
++ (nullable UIView *)shortcutsSettingsHeader;
+#endif
 + (void)selectTerminal:(nullable id<ISHShellTerminal>)terminal;
 - (BOOL)useMainShell;
 - (void)startScript:(NSData *)script

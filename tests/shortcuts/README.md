@@ -1,6 +1,13 @@
 # Run Script in iSH
 
-The iOS 27 action runs in the iSH app process. Add **Run Script in iSH** to a shortcut,
+On iOS 27, open iSH Settings and tap the Shortcuts button to see the **Run Script**
+App Shortcut. It uses the same confirmation flow as the action in the editor.
+
+To accept text supplied by a link, create a shortcut named **iSH**, set the script
+to **Shortcut Input**, and finish with **Show Result**. The built-in App Shortcut
+and a user-created shortcut named **iSH** are separate.
+
+The action runs in the iSH app process. Add **Run Script in iSH** to a shortcut,
 enter a script or pass text from a preceding action, then add **Show Result**.
 Check the entire preview, including its end marker, before choosing **Run once**.
 Each invocation requires an unlocked device and a new on-screen confirmation.
