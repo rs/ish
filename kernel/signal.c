@@ -660,13 +660,14 @@ int_t sys_rt_sigtimedwait(addr_t set_addr, addr_t info_addr, addr_t timeout_addr
 
     lock(&current->sighand->lock);
     assert(current->waiting == 0);
+    set &= ~UNBLOCKABLE_MASK;
     current->waiting = set;
-    int err;
-    do {
+    // wait_for only reports unblocked signals. The ones we want are usually blocked.
+    int err = 0;
+    while (!(current->pending & set) && err == 0)
         err = wait_for(&current->pause, &current->sighand->lock, timeout_addr == 0 ? NULL : &timeout);
-    } while (err == 0);
     current->waiting = 0;
-    if (err == _ETIMEDOUT) {
+    if (err == _ETIMEDOUT && !(current->pending & set)) {
         unlock(&current->sighand->lock);
         STRACE("sigtimedwait timed out\n");
         return _EAGAIN;
@@ -678,6 +679,7 @@ int_t sys_rt_sigtimedwait(addr_t set_addr, addr_t info_addr, addr_t timeout_addr
         if (sigset_has(set, sigqueue->info.sig)) {
             found = true;
             list_remove(&sigqueue->queue);
+            sigset_del(&current->pending, sigqueue->info.sig);
             break;
         }
     }
