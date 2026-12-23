@@ -160,6 +160,11 @@ private struct ScriptPreview: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+        // On a folded Duo, the system renders the snippet at the screen
+        // width and crops it to a narrower confirmation card. Keep the
+        // script and its end marker inside the center of that card.
+        .frame(maxWidth: 288, alignment: .leading)
         .padding()
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 }

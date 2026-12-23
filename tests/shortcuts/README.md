@@ -49,6 +49,12 @@ fakefs root. The test works on a temporary copy and takes at least 20 seconds.
 
     tests/shortcuts/run.sh build /path/to/alpine-root
 
+On the folded iPhone Duo display, enter `uname -a`. Verify that the preview
+shows both the initial `u` and the final `a`, the complete warning, and the
+8-byte end marker. Cancel, then run again. A new review must appear before
+Shortcuts receives any output. Also try a multiline script taller than the
+card and scroll to verify the last line and the end marker before cancelling.
+
 For a device check, cancel once and then approve a script such as
 the following with **Use Main Shell** enabled.
 
