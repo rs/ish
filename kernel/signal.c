@@ -479,7 +479,8 @@ static int do_sigaction(int sig, const struct sigaction_ *action, struct sigacti
 dword_t sys_rt_sigaction(dword_t signum, addr_t action_addr, addr_t oldaction_addr, dword_t sigset_size) {
     if (sigset_size != sizeof(sigset_t_))
         return _EINVAL;
-    struct sigaction_ action, oldaction;
+    // A query supplies no new action. STRACE still reads the fields.
+    struct sigaction_ action = {0}, oldaction;
     if (action_addr != 0)
         if (user_get(action_addr, action))
             return _EFAULT;
