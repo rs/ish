@@ -43,6 +43,9 @@ struct fd {
             int domain;
             int type;
             int protocol;
+#if defined(__APPLE__)
+            atomic_int tcp_timeout_ms;
+#endif
 
             // These are only used as strong references, to keep the inode
             // alive while there is a listener.

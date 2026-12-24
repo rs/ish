@@ -676,8 +676,33 @@ int_t sys_setsockopt(fd_t sock_fd, dword_t level, dword_t option, addr_t value_a
     // IP_MTU_DISCOVER has no equivalent on Darwin
     if (level == IPPROTO_IP && option == IP_MTU_DISCOVER_)
         return 0;
-    // TCP_CONGESTION also has no equivalent on Darwin
 #if defined(__APPLE__)
+    if (level == IPPROTO_TCP && option == TCP_USER_TIMEOUT_) {
+        // Linux covers retransmissions and a persistently closed receive
+        // window. Darwin has separate timers in whole seconds.
+        int ms;
+        if (value_len < sizeof(ms))
+            return _EINVAL;
+        memcpy(&ms, value, sizeof(ms));
+        if (ms < 0)
+            return _EINVAL;
+        int seconds = ms / 1000 + (ms % 1000 != 0);
+        lock(&sock->lock);
+        int result = 0;
+        if (setsockopt(sock->real_fd, IPPROTO_TCP, TCP_RXT_CONNDROPTIME, &seconds, sizeof(seconds)) < 0) {
+            result = errno_map();
+        } else if (setsockopt(sock->real_fd, IPPROTO_TCP, PERSIST_TIMEOUT, &seconds, sizeof(seconds)) < 0) {
+            result = errno_map();
+            int old_ms = sock->socket.tcp_timeout_ms;
+            int old_seconds = old_ms / 1000 + (old_ms % 1000 != 0);
+            setsockopt(sock->real_fd, IPPROTO_TCP, TCP_RXT_CONNDROPTIME, &old_seconds, sizeof(old_seconds));
+        } else {
+            sock->socket.tcp_timeout_ms = ms;
+        }
+        unlock(&sock->lock);
+        return result;
+    }
+    // TCP_CONGESTION also has no equivalent on Darwin
     if (level == IPPROTO_TCP && option == TCP_CONGESTION_) {
         if (strncmp(value, DEFAULT_TCP_CONGESTION, sizeof(value)) == 0)
             return 0;
@@ -711,6 +736,19 @@ int_t sys_getsockopt(fd_t sock_fd, dword_t level, dword_t option, addr_t value_a
     dword_t value_len;
     if (user_get(len_addr, value_len))
         return _EFAULT;
+#if defined(__APPLE__)
+    if (level == IPPROTO_TCP && option == TCP_USER_TIMEOUT_) {
+        if (sock->socket.type != SOCK_STREAM_ ||
+                (sock->socket.domain != AF_INET_ && sock->socket.domain != AF_INET6_))
+            return _ENOPROTOOPT;
+        int ms = sock->socket.tcp_timeout_ms;
+        if (value_len > sizeof(ms))
+            value_len = sizeof(ms);
+        if (user_put(len_addr, value_len) || user_write(value_addr, &ms, value_len))
+            return _EFAULT;
+        return 0;
+    }
+#endif
     if (level == SOL_SOCKET_ && option == SO_REUSEPORT_) {
         // Darwin returns the option bit (0x0200). Linux returns 0 or 1,
         // even when the caller only requests the low byte.
