@@ -5,12 +5,9 @@ On iOS 27, launch iSH, then open Shortcuts, create a shortcut and look under
 a refresh and provides a Shortcuts button for the **Run Script** App Shortcut.
 Both entry points require the same review and confirmation.
 
-If iSH is missing from Apps, check the device log for the app’s bundle identifier
-and the Shortcuts category at first activation. The refresh message reports how
-many shortcuts the provider declared and whether the app found its compiled
-metadata. Verify discovery separately in Shortcuts. A refresh request alone
-does not confirm that the system registered the action. Keep the existing app
-installed to preserve its Linux files.
+If the tile is missing, search for **Run Script in iSH** in the shortcut
+editor as well. If both are missing, check the iOS version before deleting
+iSH. Deleting the app risks losing the Linux files.
 
 To accept text supplied by a link, create a shortcut named **iSH**, set the script
 to **Shortcut Input**, and finish with **Show Result**. The built-in App Shortcut

@@ -1,5 +1,4 @@
 import AppIntents
-import OSLog
 import SwiftUI
 import UIKit
 
@@ -21,12 +20,6 @@ struct ISHShortcuts: AppShortcutsProvider {
 @MainActor @objc(ISHShortcutUI) final class ISHShortcutUI: NSObject {
     @objc static func refresh() {
         ISHShortcuts.updateAppShortcutParameters()
-        // Record only app metadata. Scripts and their output stay out of the log.
-        let bundle = Bundle.main
-        let log = Logger(subsystem: bundle.bundleIdentifier ?? "iSH", category: "Shortcuts")
-        let metadata = bundle.url(forResource: "extract", withExtension: "actionsdata",
-                                  subdirectory: "Metadata.appintents") != nil
-        log.notice("Requested refresh for \(ISHShortcuts.appShortcuts.count) shortcut(s), metadata present: \(metadata)")
     }
 
     @objc static func settingsHeader() -> UIView {
