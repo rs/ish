@@ -14,6 +14,10 @@
 #import "DNSResolver.h"
 #include "fs/dns.h"
 #import "ScriptRunner.h"
+#if TARGET_OS_IOS
+#import "SSHAgent.h"
+#include "fs/ssh_agent.h"
+#endif
 #endif
 #import "AppGroup.h"
 #import "CurrentRoot.h"
@@ -45,6 +49,14 @@
 @end
 
 #if !ISH_LINUX
+#if TARGET_OS_IOS
+static bool ios_ssh_agent_accept(int fd) {
+    @autoreleasepool {
+        return [ISHSSHAgent acceptSocket:fd];
+    }
+}
+#endif
+
 static void ios_handle_exit(struct task *task, int code) {
     if (task->job_id) {
         ISHScriptDidExit(task->job_id, task->job_shell ? 0 : task->tgid, code);
@@ -123,6 +135,10 @@ static NSString *const kSkipStartupMessage = @"Skip Startup Message";
     ish_dns_install();
     [self configureDns];
     
+#if TARGET_OS_IOS
+    if ([ISHSSHAgent installForRoot:root])
+        ish_ssh_agent_accept = ios_ssh_agent_accept;
+#endif
     [ISHScriptRun installShellIntegration];
     exit_hook = ios_handle_exit;
     die_handler = ios_handle_die;

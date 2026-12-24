@@ -8,6 +8,7 @@
 #include "kernel/calls.h"
 #include "fs/fd.h"
 #include "fs/dns.h"
+#include "fs/ssh_agent.h"
 #include "fs/inode.h"
 #include "fs/path.h"
 #include "fs/real.h"
@@ -17,6 +18,8 @@
 #define SOCKET_TYPE_MASK 0xf
 
 const struct fd_ops socket_fdops;
+
+bool (*ish_ssh_agent_accept)(int fd);
 
 static lock_t peer_lock = LOCK_INITIALIZER;
 
@@ -225,7 +228,8 @@ static void unix_abstract_release(struct unix_abstract *name) {
 
 const char *sock_tmp_prefix = "/tmp/ishsock";
 
-static int sockaddr_read_bind(addr_t sockaddr_addr, void *sockaddr, uint_t *sockaddr_len, struct fd *bind_fd) {
+static int sockaddr_read_bind(addr_t sockaddr_addr, void *sockaddr, uint_t *sockaddr_len,
+        struct fd *bind_fd, bool *agent) {
     // Make sure we can read things without overflowing buffers
     if (*sockaddr_len < 2)
         return _EINVAL;
@@ -261,6 +265,16 @@ static int sockaddr_read_bind(addr_t sockaddr_addr, void *sockaddr, uint_t *sock
                 return _ENOENT;
             } else if (path[0] != '\0') {
                 STRACE(" unix socket %s", path);
+                // Resolve the reserved address from the same copy of the
+                // sockaddr as other Unix paths, including padded sockaddr_un.
+                if (strcmp(path, ISH_SSH_AUTH_SOCK) == 0) {
+                    if (bind_fd)
+                        return _EADDRINUSE;
+                    if (!agent)
+                        return _EOPNOTSUPP;
+                    *agent = true;
+                    return 0;
+                }
                 err = unix_socket_get(path, bind_fd, &socket_id);
             } else {
                 STRACE(" unix abstract socket %s", path + 1);
@@ -356,8 +370,8 @@ static int dns_address(struct fd *sock, void *addr, uint_t len, bool reply) {
     return 0;
 }
 
-static int sockaddr_read(struct fd *sock, addr_t sockaddr_addr, void *sockaddr, uint_t *sockaddr_len) {
-    int err = sockaddr_read_bind(sockaddr_addr, sockaddr, sockaddr_len, NULL);
+static int sockaddr_read(struct fd *sock, addr_t sockaddr_addr, void *sockaddr, uint_t *sockaddr_len, bool *agent) {
+    int err = sockaddr_read_bind(sockaddr_addr, sockaddr, sockaddr_len, NULL, agent);
     return err < 0 ? err : dns_address(sock, sockaddr, *sockaddr_len, false);
 }
 
@@ -398,7 +412,7 @@ int_t sys_bind(fd_t sock_fd, addr_t sockaddr_addr, uint_t sockaddr_len) {
         return _EBADF;
     struct sockaddr_max_ sockaddr;
     struct inode_data *inode = NULL;
-    int err = sockaddr_read_bind(sockaddr_addr, &sockaddr, &sockaddr_len, sock);
+    int err = sockaddr_read_bind(sockaddr_addr, &sockaddr, &sockaddr_len, sock, NULL);
     if (err < 0)
         return err;
 
@@ -419,15 +433,64 @@ static void fill_cred(struct ucred_ *cred) {
     cred->gid = current->egid;
 }
 
+static int_t sock_connect_ssh_agent(struct fd *sock) {
+    if (sock->socket.domain != AF_LOCAL_ || sock->socket.type != SOCK_STREAM_)
+        return _EPROTOTYPE;
+    if (current->uid != 0 || current->euid != 0 || current->job_id != 0)
+        return _EACCES;
+    if (!ish_ssh_agent_accept)
+        return _ENOENT;
+
+    lock(&sock->lock);
+    int_t result = _EISCONN;
+    int fd = sock->real_fd;
+    struct sockaddr_un peer;
+    socklen_t len = sizeof(peer);
+    if (sock->socket.unix_name_len || getpeername(fd, (struct sockaddr *) &peer, &len) == 0)
+        goto out;
+    if (errno != ENOTCONN) {
+        result = errno_map();
+        goto out;
+    }
+
+    // Replace the unconnected host endpoint, preserving its descriptor
+    // number and flags. The app owns the other end only after acceptance.
+    int status = fcntl(fd, F_GETFL);
+    int flags = fcntl(fd, F_GETFD);
+    int pair[2];
+    if (status < 0 || flags < 0 || socketpair(AF_UNIX, SOCK_STREAM, 0, pair) < 0) {
+        result = errno_map();
+        goto out;
+    }
+    if (fcntl(pair[0], F_SETFL, status) < 0) {
+        result = errno_map();
+        close(pair[1]);
+    } else if (!ish_ssh_agent_accept(pair[1])) {
+        result = _ECONNREFUSED;
+        close(pair[1]);
+    } else if (dup2(pair[0], fd) < 0 || fcntl(fd, F_SETFD, flags) < 0) {
+        result = errno_map();
+    } else {
+        result = 0;
+    }
+    close(pair[0]);
+out:
+    unlock(&sock->lock);
+    return result;
+}
+
 int_t sys_connect(fd_t sock_fd, addr_t sockaddr_addr, uint_t sockaddr_len) {
     STRACE("connect(%d, 0x%x, %d)", sock_fd, sockaddr_addr, sockaddr_len);
     struct fd *sock = sock_getfd(sock_fd);
     if (sock == NULL)
         return _EBADF;
     struct sockaddr_max_ sockaddr;
-    int err = sockaddr_read(sock, sockaddr_addr, &sockaddr, &sockaddr_len);
+    bool agent = false;
+    int err = sockaddr_read(sock, sockaddr_addr, &sockaddr, &sockaddr_len, &agent);
     if (err < 0)
         return err;
+    if (agent)
+        return sock_connect_ssh_agent(sock);
 
     err = connect(sock->real_fd, (void *) &sockaddr, sockaddr_len);
     if (err < 0)
@@ -653,7 +716,7 @@ int_t sys_sendto(fd_t sock_fd, addr_t buffer_addr, dword_t len, dword_t flags, a
         goto error;
     struct sockaddr_max_ sockaddr;
     if (sockaddr_addr) {
-        err = sockaddr_read(sock, sockaddr_addr, &sockaddr, &sockaddr_len);
+        err = sockaddr_read(sock, sockaddr_addr, &sockaddr, &sockaddr_len, NULL);
         if (err < 0)
             goto error;
     }
@@ -964,7 +1027,7 @@ int_t sys_sendmsg(fd_t sock_fd, addr_t msghdr_addr, int_t flags) {
     // msg_name
     struct sockaddr_max_ msg_name;
     if (msg_fake.msg_name != 0) {
-        int err = sockaddr_read(sock, msg_fake.msg_name, &msg_name, &msg_fake.msg_namelen);
+        int err = sockaddr_read(sock, msg_fake.msg_name, &msg_name, &msg_fake.msg_namelen, NULL);
         if (err < 0)
             return err;
         msg.msg_name = &msg_name;

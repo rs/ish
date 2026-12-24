@@ -20,6 +20,9 @@
 #include "kernel/task.h"
 #include "kernel/calls.h"
 #include "fs/devices.h"
+#if !ISH_LINUX && TARGET_OS_IOS
+#include "fs/ssh_agent.h"
+#endif
 
 @interface TerminalViewController () <UIGestureRecognizerDelegate>
 
@@ -195,6 +198,9 @@
         // interactive shell hook. Never edit the user's profile.
         command = @[@"/bin/login", @"-p", @"-f", @"root"];
         envp = "TERM=xterm-256color\0PATH=/sbin:/usr/sbin:/bin:/usr/bin\0"
+#if TARGET_OS_IOS
+               "SSH_AUTH_SOCK=" ISH_SSH_AUTH_SOCK "\0"
+#endif
                "USER=root\0LOGNAME=root\0ENV=/proc/ish/interactive\0";
     }
     char argv[4096];

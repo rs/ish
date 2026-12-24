@@ -250,6 +250,10 @@
 		D451CA814A934507806BA104 /* DNSMessage.c in Sources */ = {isa = PBXBuildFile; fileRef = D451CA814A934507806BA004 /* DNSMessage.c */; };
 		D451CA814A934507806BA106 /* DNSLookup.c in Sources */ = {isa = PBXBuildFile; fileRef = D451CA814A934507806BA006 /* DNSLookup.c */; };
 		520EF6054D514C7A996E7023 /* ScriptReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 520EF6054D514C7A996E7013 /* ScriptReview.swift */; };
+		E52CB271AC2F4DB7B1030020 /* SSHAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = E52CB271AC2F4DB7B1030010 /* SSHAgent.swift */; };
+		E52CB271AC2F4DB7B1030021 /* SSHAgentProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = E52CB271AC2F4DB7B1030011 /* SSHAgentProtocol.swift */; };
+		E52CB271AC2F4DB7B1030022 /* SSHKeychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = E52CB271AC2F4DB7B1030012 /* SSHKeychain.swift */; };
+		E52CB271AC2F4DB7B1030023 /* SSHAgentUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = E52CB271AC2F4DB7B1030013 /* SSHAgentUI.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXBuildRule section */
@@ -766,6 +770,10 @@
 		D451CA814A934507806BA006 /* DNSLookup.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = DNSLookup.c; sourceTree = "<group>"; };
 		520EF6054D514C7A996E7012 /* ScriptRunner.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ScriptRunner.h; sourceTree = "<group>"; };
 		520EF6054D514C7A996E7013 /* ScriptReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptReview.swift; sourceTree = "<group>"; };
+		E52CB271AC2F4DB7B1030010 /* SSHAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHAgent.swift; sourceTree = "<group>"; };
+		E52CB271AC2F4DB7B1030011 /* SSHAgentProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHAgentProtocol.swift; sourceTree = "<group>"; };
+		E52CB271AC2F4DB7B1030012 /* SSHKeychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHKeychain.swift; sourceTree = "<group>"; };
+		E52CB271AC2F4DB7B1030013 /* SSHAgentUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHAgentUI.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1100,6 +1108,10 @@
 				D451CA814A934507806BA006 /* DNSLookup.c */,
 				520EF6054D514C7A996E7012 /* ScriptRunner.h */,
 				520EF6054D514C7A996E7013 /* ScriptReview.swift */,
+				E52CB271AC2F4DB7B1030010 /* SSHAgent.swift */,
+				E52CB271AC2F4DB7B1030011 /* SSHAgentProtocol.swift */,
+				E52CB271AC2F4DB7B1030012 /* SSHKeychain.swift */,
+				E52CB271AC2F4DB7B1030013 /* SSHAgentUI.swift */,
 				BB792B621F96D90D00FFB7A4 /* main.m */,
 				BB0B848D2586A4B100208600 /* Configs */,
 				BB88F4A4215476BA00A341FD /* iSH.entitlements */,
@@ -2159,6 +2171,10 @@
 				D451CA814A934507806BA104 /* DNSMessage.c in Sources */,
 				D451CA814A934507806BA106 /* DNSLookup.c in Sources */,
 				520EF6054D514C7A996E7023 /* ScriptReview.swift in Sources */,
+				E52CB271AC2F4DB7B1030020 /* SSHAgent.swift in Sources */,
+				E52CB271AC2F4DB7B1030021 /* SSHAgentProtocol.swift in Sources */,
+				E52CB271AC2F4DB7B1030022 /* SSHKeychain.swift in Sources */,
+				E52CB271AC2F4DB7B1030023 /* SSHAgentUI.swift in Sources */,
 				BB28C7BB268975AE00BDC834 /* LocationDevice.m in Sources */,
 				BB28C7BA268975AA00BDC834 /* iOSFS.m in Sources */,
 				BB28C7BC268975B000BDC834 /* PasteboardDevice.m in Sources */,
@@ -2559,7 +2575,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = BB0B86CD2586FD8800208600 /* App.xcconfig */;
 			buildSettings = {
-				EXCLUDED_SOURCE_FILE_NAMES = "ScriptRunner.m ScriptReview.swift RunScriptIntent.swift DNSResolver.c DNSMessage.c DNSLookup.c";
+				EXCLUDED_SOURCE_FILE_NAMES = "ScriptRunner.m ScriptReview.swift SSHAgent.swift SSHAgentProtocol.swift SSHKeychain.swift SSHAgentUI.swift RunScriptIntent.swift DNSResolver.c DNSMessage.c DNSLookup.c";
 			};
 			name = DebugLinux;
 		};
@@ -2806,7 +2822,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = BB0B86CD2586FD8800208600 /* App.xcconfig */;
 			buildSettings = {
-				EXCLUDED_SOURCE_FILE_NAMES = "ScriptRunner.m ScriptReview.swift RunScriptIntent.swift DNSResolver.c DNSMessage.c DNSLookup.c";
+				EXCLUDED_SOURCE_FILE_NAMES = "ScriptRunner.m ScriptReview.swift SSHAgent.swift SSHAgentProtocol.swift SSHKeychain.swift SSHAgentUI.swift RunScriptIntent.swift DNSResolver.c DNSMessage.c DNSLookup.c";
 			};
 			name = ReleaseLinux;
 		};
