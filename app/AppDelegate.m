@@ -7,11 +7,12 @@
 
 #include <resolv.h>
 #include <arpa/inet.h>
-#include <netdb.h>
 #import <SystemConfiguration/SystemConfiguration.h>
 #import "AboutViewController.h"
 #import "AppDelegate.h"
 #if !ISH_LINUX
+#import "DNSResolver.h"
+#include "fs/dns.h"
 #import "ScriptRunner.h"
 #endif
 #import "AppGroup.h"
@@ -119,6 +120,7 @@ static NSString *const kSkipStartupMessage = @"Skip Startup Message";
 
     iosfs_init(); // let it mount any filesystems from user defaults
 
+    ish_dns_install();
     [self configureDns];
     
     [ISHScriptRun installShellIntegration];
@@ -173,31 +175,27 @@ void SyncHostname(void) {
 
 - (void)configureDns {
 #if !ISH_LINUX
-    struct __res_state res;
-    if (EXIT_SUCCESS != res_ninit(&res)) {
-        exit(2);
-    }
-    NSMutableString *resolvConf = [NSMutableString new];
-    if (res.dnsrch[0] != NULL) {
-        [resolvConf appendString:@"search"];
-        for (int i = 0; res.dnsrch[i] != NULL; i++) {
-            [resolvConf appendFormat:@" %s", res.dnsrch[i]];
+    if (!guest_dns)
+        return;
+
+    // iOS selects the resolver for each name, including VPN-scoped domains.
+    // Copy only the search list. Listing LAN servers alongside the stub could
+    // send private names to the wrong server when libc queries in parallel.
+    NSMutableString *resolvConf = [NSMutableString stringWithFormat:@"nameserver %s\n", ISH_DNS_ADDRESS];
+    struct __res_state res = {0};
+    if (res_ninit(&res) == 0) {
+        NSMutableArray<NSString *> *search = [NSMutableArray new];
+        NSCharacterSet *whitespace = NSCharacterSet.whitespaceAndNewlineCharacterSet;
+        for (int i = 0; i < MAXDNSRCH && res.dnsrch[i]; i++) {
+            NSString *suffix = [NSString stringWithUTF8String:res.dnsrch[i]];
+            if (suffix.length && [suffix rangeOfCharacterFromSet:whitespace].location == NSNotFound)
+                [search addObject:suffix];
         }
-        [resolvConf appendString:@"\n"];
+        if (search.count)
+            [resolvConf appendFormat:@"search %@\n", [search componentsJoinedByString:@" "]];
+        res_ndestroy(&res);
     }
-    union res_sockaddr_union servers[NI_MAXSERV];
-    int serversFound = res_getservers(&res, servers, NI_MAXSERV);
-    char address[NI_MAXHOST];
-    for (int i = 0; i < serversFound; i ++) {
-        union res_sockaddr_union s = servers[i];
-        if (s.sin.sin_len == 0)
-            continue;
-        getnameinfo((struct sockaddr *) &s.sin, s.sin.sin_len,
-                    address, sizeof(address),
-                    NULL, 0, NI_NUMERICHOST);
-        [resolvConf appendFormat:@"nameserver %s\n", address];
-    }
-    
+
     current = pid_get_task(1);
     struct fd *fd = generic_open("/etc/resolv.conf", O_WRONLY_ | O_CREAT_ | O_TRUNC_, 0666);
     if (!IS_ERR(fd)) {

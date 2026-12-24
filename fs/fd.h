@@ -47,6 +47,10 @@ struct fd {
             atomic_int tcp_timeout_ms;
 #endif
 
+            // Private DNS endpoint, created on first use and released on close.
+            _Atomic uint16_t dns_port;
+            void *dns_context;
+
             // These are only used as strong references, to keep the inode
             // alive while there is a listener.
             struct inode_data *unix_name_inode;

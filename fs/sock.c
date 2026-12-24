@@ -1,3 +1,4 @@
+#include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/tcp.h>
 #include <string.h>
@@ -6,6 +7,7 @@
 #include <sys/un.h>
 #include "kernel/calls.h"
 #include "fs/fd.h"
+#include "fs/dns.h"
 #include "fs/inode.h"
 #include "fs/path.h"
 #include "fs/real.h"
@@ -288,11 +290,75 @@ static int sockaddr_read_bind(addr_t sockaddr_addr, void *sockaddr, uint_t *sock
     return 0;
 }
 
-static int sockaddr_read(addr_t sockaddr_addr, void *sockaddr, uint_t *sockaddr_len) {
-    struct inode_data *inode = NULL;
+const struct dns_resolver_ops *guest_dns;
+
+// The stub has a stable address in resolv.conf even though the app only
+// allocates an ephemeral loopback port for the lifetime of a client.
+static int dns_address(struct fd *sock, void *addr, uint_t len, bool reply) {
+    if (!guest_dns || (sock->socket.domain != AF_INET_ && sock->socket.domain != AF_INET6_) ||
+            (sock->socket.type != SOCK_STREAM_ && sock->socket.type != SOCK_DGRAM_) ||
+            (sock->socket.protocol && sock->socket.protocol != IPPROTO_UDP && sock->socket.protocol != IPPROTO_TCP))
+        return 0;
+    uint16_t port = sock->socket.dns_port;
+    if (reply && !port)
+        return 0;
+
+    // A dual-stack client may use an IPv4-mapped IPv6 address.
+    struct sockaddr *sa = addr;
+    if (len < sizeof(struct sockaddr_in))
+        return 0;
+    struct sockaddr_in v4;
+    struct sockaddr_in6 v6;
+    if (sa->sa_family == AF_INET) {
+        memcpy(&v4, addr, sizeof(v4));
+    } else if (sa->sa_family == AF_INET6 && len >= sizeof(v6)) {
+        memcpy(&v6, addr, sizeof(v6));
+        if (!IN6_IS_ADDR_V4MAPPED(&v6.sin6_addr))
+            return 0;
+        v4.sin_port = v6.sin6_port;
+        memcpy(&v4.sin_addr, &v6.sin6_addr.s6_addr[12], sizeof(v4.sin_addr));
+    } else {
+        return 0;
+    }
+
+    if (reply) {
+        if (v4.sin_addr.s_addr != htonl(INADDR_LOOPBACK) || v4.sin_port != port)
+            return 0;
+        v4.sin_addr.s_addr = inet_addr(ISH_DNS_ADDRESS);
+        v4.sin_port = htons(53);
+    } else {
+        if (v4.sin_port != htons(53) || v4.sin_addr.s_addr != inet_addr(ISH_DNS_ADDRESS))
+            return 0;
+        if (!port) {
+            lock(&sock->lock);
+            port = sock->socket.dns_port;
+            if (!port) {
+                sock->socket.dns_context = guest_dns->open(sock->real_fd, sock->socket.type == SOCK_STREAM_, &port);
+                if (sock->socket.dns_context)
+                    sock->socket.dns_port = port;
+                else
+                    port = 0;
+            }
+            unlock(&sock->lock);
+            if (!port)
+                return _ECONNREFUSED;
+        }
+        v4.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        v4.sin_port = port;
+    }
+    if (sa->sa_family == AF_INET) {
+        memcpy(addr, &v4, sizeof(v4));
+    } else {
+        v6.sin6_port = v4.sin_port;
+        memcpy(&v6.sin6_addr.s6_addr[12], &v4.sin_addr, sizeof(v4.sin_addr));
+        memcpy(addr, &v6, sizeof(v6));
+    }
+    return 0;
+}
+
+static int sockaddr_read(struct fd *sock, addr_t sockaddr_addr, void *sockaddr, uint_t *sockaddr_len) {
     int err = sockaddr_read_bind(sockaddr_addr, sockaddr, sockaddr_len, NULL);
-    inode_release_if_exist(inode);
-    return err;
+    return err < 0 ? err : dns_address(sock, sockaddr, *sockaddr_len, false);
 }
 
 static int sockaddr_write(addr_t sockaddr_addr, void *sockaddr, uint_t buffer_len, uint_t *sockaddr_len) {
@@ -359,7 +425,7 @@ int_t sys_connect(fd_t sock_fd, addr_t sockaddr_addr, uint_t sockaddr_len) {
     if (sock == NULL)
         return _EBADF;
     struct sockaddr_max_ sockaddr;
-    int err = sockaddr_read(sockaddr_addr, &sockaddr, &sockaddr_len);
+    int err = sockaddr_read(sock, sockaddr_addr, &sockaddr, &sockaddr_len);
     if (err < 0)
         return err;
 
@@ -507,12 +573,15 @@ int_t sys_getpeername(fd_t sock_fd, addr_t sockaddr_addr, addr_t sockaddr_len_ad
     // TODO if this is a unix socket, return the same string the peer passed to
     // bind once the peer pointer is available
 
-    char sockaddr[sockaddr_len];
-    int res = getpeername(sock->real_fd, (void *) sockaddr, &sockaddr_len);
+    struct sockaddr_storage sockaddr;
+    uint_t capacity = sockaddr_len;
+    sockaddr_len = sizeof(sockaddr);
+    int res = getpeername(sock->real_fd, (void *) &sockaddr, &sockaddr_len);
     if (res < 0)
         return errno_map();
 
-    int err = sockaddr_write(sockaddr_addr, sockaddr, sizeof(sockaddr), &sockaddr_len);
+    dns_address(sock, &sockaddr, sockaddr_len, true);
+    int err = sockaddr_write(sockaddr_addr, &sockaddr, capacity, &sockaddr_len);
     if (err < 0)
         return err;
     if (user_put(sockaddr_len_addr, sockaddr_len))
@@ -584,7 +653,7 @@ int_t sys_sendto(fd_t sock_fd, addr_t buffer_addr, dword_t len, dword_t flags, a
         goto error;
     struct sockaddr_max_ sockaddr;
     if (sockaddr_addr) {
-        err = sockaddr_read(sockaddr_addr, &sockaddr, &sockaddr_len);
+        err = sockaddr_read(sock, sockaddr_addr, &sockaddr, &sockaddr_len);
         if (err < 0)
             goto error;
     }
@@ -609,15 +678,20 @@ int_t sys_recvfrom(fd_t sock_fd, addr_t buffer_addr, dword_t len, dword_t flags,
     int real_flags = sock_flags_to_real(flags);
     if (real_flags < 0)
         return _EINVAL;
+    if (sockaddr_addr && !sockaddr_len_addr)
+        return _EFAULT;
     uint_t sockaddr_len = 0;
     if (sockaddr_len_addr != 0)
         if (user_get(sockaddr_len_addr, sockaddr_len))
             return _EFAULT;
 
     char *buffer = malloc(len);
-    char sockaddr[sockaddr_len];
+    struct sockaddr_storage sockaddr;
+    uint_t capacity = sockaddr_len;
+    if (sockaddr_addr)
+        sockaddr_len = sizeof(sockaddr);
     ssize_t res = recvfrom(sock->real_fd, buffer, len, real_flags,
-            sockaddr_addr != 0 ? (void *) sockaddr : NULL,
+            sockaddr_addr != 0 ? (void *) &sockaddr : NULL,
             sockaddr_len_addr != 0 ? &sockaddr_len : NULL);
     if (res < 0) {
         free(buffer);
@@ -630,7 +704,8 @@ int_t sys_recvfrom(fd_t sock_fd, addr_t buffer_addr, dword_t len, dword_t flags,
     }
     free(buffer);
     if (sockaddr_addr != 0) {
-        int err = sockaddr_write(sockaddr_addr, sockaddr, sizeof(sockaddr), &sockaddr_len);
+        dns_address(sock, &sockaddr, sockaddr_len, true);
+        int err = sockaddr_write(sockaddr_addr, &sockaddr, capacity, &sockaddr_len);
         if (err < 0)
             return err;
     }
@@ -889,7 +964,7 @@ int_t sys_sendmsg(fd_t sock_fd, addr_t msghdr_addr, int_t flags) {
     // msg_name
     struct sockaddr_max_ msg_name;
     if (msg_fake.msg_name != 0) {
-        int err = sockaddr_read(msg_fake.msg_name, &msg_name, &msg_fake.msg_namelen);
+        int err = sockaddr_read(sock, msg_fake.msg_name, &msg_name, &msg_fake.msg_namelen);
         if (err < 0)
             return err;
         msg.msg_name = &msg_name;
@@ -1035,9 +1110,9 @@ int_t sys_recvmsg(fd_t sock_fd, addr_t msghdr_addr, int_t flags) {
         return _EFAULT;
 
     // msg_name
-    char msg_name[msg_fake.msg_namelen];
+    struct sockaddr_storage msg_name;
     if (msg_fake.msg_name != 0) {
-        msg.msg_name = msg_name;
+        msg.msg_name = &msg_name;
         msg.msg_namelen = sizeof(msg_name);
     } else {
         msg.msg_name = NULL;
@@ -1132,7 +1207,8 @@ int_t sys_recvmsg(fd_t sock_fd, addr_t msghdr_addr, int_t flags) {
 
     // msg_name (changed)
     if (msg.msg_name != 0) {
-        int err = sockaddr_write(msg_fake.msg_name, msg.msg_name, sizeof(msg_name), &msg.msg_namelen);
+        dns_address(sock, msg.msg_name, msg.msg_namelen, true);
+        int err = sockaddr_write(msg_fake.msg_name, msg.msg_name, msg_fake.msg_namelen, &msg.msg_namelen);
         if (err < 0)
             return err;
     }
@@ -1205,6 +1281,8 @@ static ssize_t sock_write(struct fd *fd, const void *buf, size_t size) {
 }
 
 static int sock_close(struct fd *fd) {
+    if (fd->socket.dns_context)
+        guest_dns->close(fd->socket.dns_context);
     sockrestart_end_listen(fd);
     // FIXME next 3 lines should go in a function like release_unix_names
     inode_release_if_exist(fd->socket.unix_name_inode);
