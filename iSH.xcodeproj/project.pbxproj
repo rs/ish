@@ -244,6 +244,9 @@
 		BBFB2C7E259026C200545EAB /* libish_emu.a in Frameworks */ = {isa = PBXBuildFile; fileRef = BBFB2C5B2590257E00545EAB /* libish_emu.a */; };
 		BBFB2CEC2590296B00545EAB /* libish_emu.a in Frameworks */ = {isa = PBXBuildFile; fileRef = BBFB2C5B2590257E00545EAB /* libish_emu.a */; };
 		BBFB55662158644C00DFE6DE /* libresolv.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = BBFB55652158644C00DFE6DE /* libresolv.tbd */; };
+		520EF6054D514C7A996E7020 /* RunScriptIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 520EF6054D514C7A996E7010 /* RunScriptIntent.swift */; };
+		520EF6054D514C7A996E7021 /* ScriptRunner.m in Sources */ = {isa = PBXBuildFile; fileRef = 520EF6054D514C7A996E7011 /* ScriptRunner.m */; };
+		520EF6054D514C7A996E7023 /* ScriptReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 520EF6054D514C7A996E7013 /* ScriptReview.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXBuildRule section */
@@ -750,6 +753,10 @@
 		BBFB557B215878C600DFE6DE /* UIApplication+OpenURL.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "UIApplication+OpenURL.m"; sourceTree = "<group>"; };
 		BBFB557E21587B6800DFE6DE /* ArrowBarButton.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ArrowBarButton.h; sourceTree = "<group>"; };
 		BBFB557F21587B6800DFE6DE /* ArrowBarButton.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ArrowBarButton.m; sourceTree = "<group>"; };
+		520EF6054D514C7A996E7010 /* RunScriptIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunScriptIntent.swift; sourceTree = "<group>"; };
+		520EF6054D514C7A996E7011 /* ScriptRunner.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ScriptRunner.m; sourceTree = "<group>"; };
+		520EF6054D514C7A996E7012 /* ScriptRunner.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ScriptRunner.h; sourceTree = "<group>"; };
+		520EF6054D514C7A996E7013 /* ScriptReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptReview.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1074,6 +1081,10 @@
 				BB1B9A4123A5E92A00414052 /* Icons */,
 				BB792B5E1F96D90D00FFB7A4 /* LaunchScreen.storyboard */,
 				BB792B611F96D90D00FFB7A4 /* Info.plist */,
+				520EF6054D514C7A996E7010 /* RunScriptIntent.swift */,
+				520EF6054D514C7A996E7011 /* ScriptRunner.m */,
+				520EF6054D514C7A996E7012 /* ScriptRunner.h */,
+				520EF6054D514C7A996E7013 /* ScriptReview.swift */,
 				BB792B621F96D90D00FFB7A4 /* main.m */,
 				BB0B848D2586A4B100208600 /* Configs */,
 				BB88F4A4215476BA00A341FD /* iSH.entitlements */,
@@ -2127,6 +2138,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				520EF6054D514C7A996E7020 /* RunScriptIntent.swift in Sources */,
+				520EF6054D514C7A996E7021 /* ScriptRunner.m in Sources */,
+				520EF6054D514C7A996E7023 /* ScriptReview.swift in Sources */,
 				BB28C7BB268975AE00BDC834 /* LocationDevice.m in Sources */,
 				BB28C7BA268975AA00BDC834 /* iOSFS.m in Sources */,
 				BB28C7BC268975B000BDC834 /* PasteboardDevice.m in Sources */,
@@ -2501,6 +2515,8 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = BB0B86CD2586FD8800208600 /* App.xcconfig */;
 			buildSettings = {
+				SWIFT_OBJC_BRIDGING_HEADER = app/ScriptRunner.h;
+				SWIFT_VERSION = 5.0;
 			};
 			name = "Debug-ApplePleaseFixFB19282108";
 		};
@@ -2508,6 +2524,8 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = BB0B86CD2586FD8800208600 /* App.xcconfig */;
 			buildSettings = {
+				SWIFT_OBJC_BRIDGING_HEADER = app/ScriptRunner.h;
+				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
 		};
@@ -2523,6 +2541,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = BB0B86CD2586FD8800208600 /* App.xcconfig */;
 			buildSettings = {
+				EXCLUDED_SOURCE_FILE_NAMES = "ScriptRunner.m ScriptReview.swift RunScriptIntent.swift";
 			};
 			name = DebugLinux;
 		};
@@ -2769,6 +2788,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = BB0B86CD2586FD8800208600 /* App.xcconfig */;
 			buildSettings = {
+				EXCLUDED_SOURCE_FILE_NAMES = "ScriptRunner.m ScriptReview.swift RunScriptIntent.swift";
 			};
 			name = ReleaseLinux;
 		};

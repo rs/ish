@@ -10,7 +10,12 @@
 
 struct tty;
 
+#if !ISH_LINUX
+#import "ScriptRunner.h"
+@interface Terminal : NSObject <ISHShellTerminal>
+#else
 @interface Terminal : NSObject
+#endif
 
 + (Terminal *)terminalWithType:(int)type number:(int)number;
 #if !ISH_LINUX

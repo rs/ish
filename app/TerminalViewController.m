@@ -7,6 +7,7 @@
 
 #import "TerminalViewController.h"
 #import "AppDelegate.h"
+#import "SceneDelegate.h"
 #import "TerminalView.h"
 #import "BarButton.h"
 #import "ArrowBarButton.h"
@@ -188,9 +189,16 @@
         return err;
     tty_release(tty);
 
+    const char *envp = "TERM=xterm-256color\0";
+    if ([command isEqualToArray:@[@"/bin/login", @"-f", @"root"]]) {
+        // Preserve the usual BusyBox login environment plus a one-time
+        // interactive shell hook. Never edit the user's profile.
+        command = @[@"/bin/login", @"-p", @"-f", @"root"];
+        envp = "TERM=xterm-256color\0PATH=/sbin:/usr/sbin:/bin:/usr/bin\0"
+               "USER=root\0LOGNAME=root\0ENV=/proc/ish/interactive\0";
+    }
     char argv[4096];
     [Terminal convertCommand:command toArgs:argv limitSize:sizeof(argv)];
-    const char *envp = "TERM=xterm-256color\0";
     err = do_execve(command[0].UTF8String, command.count, argv, envp);
     if (err < 0)
         return err;
@@ -513,6 +521,10 @@
 
 - (void)setTerminal:(Terminal *)terminal {
     _terminal = terminal;
+#if !ISH_LINUX
+    if (self == currentTerminalViewController)
+        [ISHScriptRun selectTerminal:terminal];
+#endif
     self.termView.terminal = self.terminal;
 }
 

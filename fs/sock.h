@@ -179,6 +179,7 @@ static inline int sock_flags_from_real(int real) {
 #define SO_RCVBUF_ 8
 #define SO_KEEPALIVE_ 9
 #define SO_LINGER_ 13
+#define SO_REUSEPORT_ 15
 #define SO_PEERCRED_ 17
 #define SO_TIMESTAMP_ 29
 #define SO_PROTOCOL_ 38
@@ -205,6 +206,7 @@ static inline int sock_opt_to_real(int fake, int level) {
     switch (level) {
         case SOL_SOCKET_: switch (fake) {
             case SO_REUSEADDR_: return SO_REUSEADDR;
+            case SO_REUSEPORT_: return SO_REUSEPORT;
             case SO_TYPE_: return SO_TYPE;
             case SO_ERROR_: return SO_ERROR;
             case SO_BROADCAST_: return SO_BROADCAST;

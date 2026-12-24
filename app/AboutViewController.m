@@ -7,6 +7,9 @@
 
 #import "AboutViewController.h"
 #import "AppDelegate.h"
+#if !ISH_LINUX
+#import "ScriptRunner.h"
+#endif
 #import "CurrentRoot.h"
 #import "AppGroup.h"
 #import "UserPreferences.h"
@@ -42,6 +45,10 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+#if !ISH_LINUX
+    if (!self.recoveryMode)
+        self.tableView.tableHeaderView = [ISHScriptRun shortcutsSettingsHeader];
+#endif
     [self _updateUI];
     if (self.recoveryMode) {
         self.includeDebugPanel = YES;

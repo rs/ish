@@ -64,6 +64,11 @@ struct task {
     struct list children;
     struct list siblings;
 
+    // A nonzero host job follows descendants, even through setsid and
+    // reparenting. Protected by pids_lock. Cancellation is inherited too.
+    uint64_t job_id;
+    bool job_started, job_cancelled, job_shell;
+
     addr_t clear_tid;
     addr_t robust_list;
 
@@ -189,6 +194,7 @@ struct task *pid_get_task_zombie(dword_t id); // don't return null if the task e
 // TODO document
 void task_start(struct task *task);
 void task_run_current(void);
+void task_cancel_job(uint64_t job_id);
 
 extern void (*exit_hook)(struct task *task, int code);
 

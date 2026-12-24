@@ -127,6 +127,11 @@ struct tty {
     pid_t_ session;
     pid_t_ fg_group;
 
+    // Set only for an integrated interactive shell. Protected by lock.
+    pid_t_ shell_pid;
+    uint64_t prompt_id;
+    bool fresh_line, cursor_query, prompt_polled;
+
     struct list fds;
     // only locks fds, to keep the lock order
     lock_t fds_lock;
@@ -150,6 +155,8 @@ struct tty {
 
 // if blocking, may return _EINTR, otherwise, may return _EAGAIN
 ssize_t tty_input(struct tty *tty, const char *input, size_t len, bool blocking);
+// Read the current idle prompt token, or consume exactly that prompt.
+uint64_t tty_shell_prompt(struct tty *tty, uint64_t expected, uint64_t job_id);
 void tty_set_winsize(struct tty *tty, struct winsize_ winsize);
 void tty_hangup(struct tty *tty);
 

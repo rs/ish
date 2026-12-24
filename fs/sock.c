@@ -711,6 +711,20 @@ int_t sys_getsockopt(fd_t sock_fd, dword_t level, dword_t option, addr_t value_a
     dword_t value_len;
     if (user_get(len_addr, value_len))
         return _EFAULT;
+    if (level == SOL_SOCKET_ && option == SO_REUSEPORT_) {
+        // Darwin returns the option bit (0x0200). Linux returns 0 or 1,
+        // even when the caller only requests the low byte.
+        int enabled;
+        socklen_t len = sizeof(enabled);
+        if (getsockopt(sock->real_fd, SOL_SOCKET, SO_REUSEPORT, &enabled, &len) < 0)
+            return errno_map();
+        enabled = !!enabled;
+        if (value_len > sizeof(enabled))
+            value_len = sizeof(enabled);
+        if (user_put(len_addr, value_len) || user_write(value_addr, &enabled, value_len))
+            return _EFAULT;
+        return 0;
+    }
     char value[value_len];
     if (user_read(value_addr, value, value_len))
         return _EFAULT;

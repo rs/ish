@@ -58,6 +58,8 @@ struct task *task_create_(struct task *parent) {
     *task = (struct task) {};
     if (parent != NULL)
         *task = *parent;
+    task->job_started = false;
+    task->job_shell = false;
     task->pid = pid->id;
     pid->task = task;
 
@@ -95,7 +97,42 @@ void task_destroy(struct task *task) {
     free(task);
 }
 
+void task_cancel_job(uint64_t job_id) {
+    if (!job_id)
+        return;
+    lock(&pids_lock);
+    for (int i = 2; i <= MAX_PID; i++) {
+        struct task *task = pid_get_task(i);
+        if (!task || task->exiting || task->job_id != job_id)
+            continue;
+        task->job_cancelled = true;
+        // Interrupt an interactive shell like Ctrl-C. Only its tagged
+        // children belong to the shortcut and can be forcibly stopped.
+        if (task->job_shell) {
+            // The default SIGINT disposition would terminate the session.
+            lock(&task->sighand->lock);
+            bool handles_interrupt = task->sighand->action[SIGINT_].handler > SIG_IGN_;
+            unlock(&task->sighand->lock);
+            if (handles_interrupt)
+                send_signal(task, SIGINT_, SIGINFO_NIL);
+            continue;
+        }
+        // A fork can be visible in the pid table before it has a thread.
+        if (task->job_started)
+            send_signal(task, SIGKILL_, SIGINFO_NIL);
+    }
+    unlock(&pids_lock);
+}
+
 void task_run_current(void) {
+    if (current->job_id) {
+        lock(&pids_lock);
+        current->job_started = true;
+        bool cancelled = current->job_cancelled;
+        unlock(&pids_lock);
+        if (cancelled)
+            do_exit(SIGKILL_);
+    }
     struct cpu_state *cpu = &current->cpu;
     struct tlb tlb = {};
     tlb_refresh(&tlb, &current->mem->mmu);
