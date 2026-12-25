@@ -66,7 +66,8 @@
 }
 
 - (void)chooseTheme:(NSString *)name {
-    [self.app.buttons[@"Settings"] tap];
+    [self.app.keys[@"Command"] tap];
+    [self.app.keys[@"Settings"] tap];
     [self.app.tables.staticTexts[@"Appearance"] tap];
     [self.app.tables.staticTexts[@"Theme"] tap];
     [self.app.tables.staticTexts[name] tap];

@@ -21,6 +21,16 @@ For the current status of the project, check the issues tab, and the commit logs
 - [Wiki with help and tutorials](https://github.com/ish-app/ish/wiki)
 - [README中文](https://github.com/ish-app/ish/blob/master/README_ZH.md) (如若未能保持最新，请提交PR以更新)
 
+## Terminal keyboard on this fork
+
+The accessory follows [Blink’s SmarterKeys](https://github.com/blinksh/blink/tree/66691814d05f96d8338d4cbb5d081415ac481d67/Blink/SmarterKeys).
+
+- Scroll the middle row sideways for more symbols. Tap for the lower symbol or flick down for the upper one.
+- Tap Control or Alt for one keystroke, or hold it while typing. Tap it again to cancel.
+- Tap or drag on the arrow pad. Hold to repeat and drag farther to speed up.
+- Tap ⌘ for Settings, Paste, F1–F6 and keyboard dismissal on iPhone. Flick down on F1–F6 for F7–F12.
+- With ⌘ active, left and right send Home and End. Up and down send Page Up and Page Down.
+
 # Hacking
 
 > [!NOTE]  

@@ -212,6 +212,7 @@ static NSString *const HANDLERS[] = {@"syncFocus", @"focus", @"newScrollHeight",
     return [super becomeFirstResponder];
 }
 - (BOOL)resignFirstResponder {
+    [self.inputAccessoryView reset];
     self.terminalFocused = NO;
     return [super resignFirstResponder];
 }
@@ -292,31 +293,32 @@ static NSString *const HANDLERS[] = {@"syncFocus", @"focus", @"newScrollHeight",
 // implementing these makes a keyboard pop up when this view is first responder
 
 - (void)insertText:(NSString *)text {
-    self.markedText = nil;
-
-    if (self.controlKey.highlighted)
-        self.controlKey.selected = YES;
-    if (self.controlKey.selected) {
-        if (!self.controlKey.highlighted)
-            self.controlKey.selected = NO;
-        if (text.length == 1)
-            return [self insertControlChar:[text characterAtIndex:0]];
-    }
-
-    text = [text stringByReplacingOccurrencesOfString:@"\n" withString:@"\r"];
-    NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
-    [self.terminal sendInput:data];
+    [self insertText:text modifiers:[self.inputAccessoryView takeModifiers]];
 }
 
-- (void)insertControlChar:(char)ch {
-    if (strchr(controlKeys, ch) != NULL) {
-        if (ch == ' ') ch = '\0';
-        if (ch == '2') ch = '@';
+- (void)insertText:(NSString *)text modifiers:(UIKeyModifierFlags)modifiers {
+    if (modifiers == UIKeyModifierCommand && [self.inputAccessoryView performCommand:text])
+        return;
+    text = [text stringByReplacingOccurrencesOfString:@"\n" withString:@"\r"];
+    if ((modifiers & UIKeyModifierControl) && text.length == 1) {
+        unichar ch = [text characterAtIndex:0];
+        if (ch == ' ' || ch == '2') ch = '@';
         if (ch == '6') ch = '^';
-        if (ch != '\0')
-            ch = toupper(ch) ^ 0x40;
-        [self.terminal sendInput:[NSData dataWithBytes:&ch length:1]];
+        if (ch == '-') ch = '_';
+        if (ch >= 'a' && ch <= 'z') ch -= 'a' - 'A';
+        if (ch >= '@' && ch <= '_') ch &= 0x1f;
+        else if (ch == '?') ch = 0x7f;
+        text = [NSString stringWithCharacters:&ch length:1];
     }
+    if (modifiers & UIKeyModifierAlternate)
+        text = [@"\033" stringByAppendingString:text];
+    [self sendText:text];
+}
+
+- (void)sendText:(NSString *)text {
+    self.markedText = nil;
+    NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
+    [self.terminal sendInput:data];
 }
 
 - (void)deleteBackward {
@@ -368,7 +370,8 @@ static NSString *const HANDLERS[] = {@"syncFocus", @"focus", @"newScrollHeight",
 - (void)paste:(id)sender {
     NSString *string = UIPasteboard.generalPasteboard.string;
     if (string) {
-        [self insertText:string];
+        [self.inputAccessoryView reset];
+        [self insertText:string modifiers:0];
     }
 }
 
@@ -469,19 +472,13 @@ static NSString *const HANDLERS[] = {@"syncFocus", @"focus", @"newScrollHeight",
     } else if (command.modifierFlags & UIKeyModifierShift) {
         [self insertText:[key uppercaseString]];
     } else if (command.modifierFlags & UIKeyModifierAlternate) {
-        [self insertText:[@"\x1b" stringByAppendingString:key]];
+        [self insertText:key modifiers:UIKeyModifierAlternate | [self.inputAccessoryView takeModifiers]];
     } else if (command.modifierFlags & UIKeyModifierAlphaShift) {
         [self handleCapsLockWithCommand:command];
     } else if (command.modifierFlags & UIKeyModifierControl || command.modifierFlags & UIKeyModifierAlphaShift) {
         if (key.length == 0)
             return;
-        if ([key isEqualToString:@"2"])
-            key = @"@";
-        else if ([key isEqualToString:@"6"])
-            key = @"^";
-        else if ([key isEqualToString:@"-"])
-            key = @"_";
-        [self insertControlChar:[key characterAtIndex:0]];
+        [self insertText:key modifiers:UIKeyModifierControl | [self.inputAccessoryView takeModifiers]];
     }
 }
 
@@ -569,7 +566,7 @@ static const char *metaKeys = "abcdefghijklmnopqrstuvwxyz0123456789-=[]\\;',./";
         if (UserPreferences.shared.overrideControlSpace &&
             key.keyCode == UIKeyboardHIDUsageKeyboardSpacebar &&
             key.modifierFlags & UIKeyModifierControl) {
-            return [self insertControlChar:' '];
+            return [self insertText:@" " modifiers:UIKeyModifierControl | [self.inputAccessoryView takeModifiers]];
         }
     }
     return [super pressesBegan:presses withEvent:event];

@@ -7,6 +7,7 @@
 
 #import <UIKit/UIKit.h>
 #import "Terminal.h"
+#import "TerminalAccessory.h"
 
 enum OverrideAppearance {
     OverrideAppearanceNone,
@@ -24,8 +25,8 @@ enum OverrideAppearance {
 
 @property (nonatomic) UIKeyboardAppearance keyboardAppearance;
 
-@property (weak) IBOutlet UIInputView *inputAccessoryView;
-@property (weak) IBOutlet UIButton *controlKey;
+@property (weak) TerminalAccessory *inputAccessoryView;
+- (void)sendText:(NSString *)text;
 
 @property (nonatomic) Terminal *terminal;
 

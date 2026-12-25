@@ -13,6 +13,7 @@
 @property (nonatomic) Terminal *terminal;
 
 - (void)startNewSession;
+- (IBAction)showAbout:(id)sender;
 - (void)reconnectSessionFromTerminalUUID:(NSUUID *)uuid;
 @property (readonly) NSUUID *sessionTerminalUUID; // 0 means invalid
 @property UISceneSession *sceneSession API_AVAILABLE(ios(13.0));

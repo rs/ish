@@ -9,8 +9,7 @@
 #import "AppDelegate.h"
 #import "SceneDelegate.h"
 #import "TerminalView.h"
-#import "BarButton.h"
-#import "ArrowBarButton.h"
+#import "TerminalAccessory.h"
 #import "UserPreferences.h"
 #import "AboutViewController.h"
 #import "CurrentRoot.h"
@@ -30,25 +29,7 @@
 @property (weak, nonatomic) IBOutlet TerminalView *termView;
 @property (weak, nonatomic) IBOutlet NSLayoutConstraint *bottomConstraint;
 
-@property (weak, nonatomic) IBOutlet UIButton *tabKey;
-@property (weak, nonatomic) IBOutlet UIButton *controlKey;
-@property (weak, nonatomic) IBOutlet UIButton *escapeKey;
-@property (strong, nonatomic) IBOutletCollection(id) NSArray *barButtons;
-@property (strong, nonatomic) IBOutletCollection(id) NSArray *barControls;
-
-@property (weak, nonatomic) IBOutlet UIInputView *barView;
-@property (weak, nonatomic) IBOutlet UIStackView *bar;
-@property (weak, nonatomic) IBOutlet NSLayoutConstraint *barTop;
-@property (weak, nonatomic) IBOutlet NSLayoutConstraint *barBottom;
-@property (weak, nonatomic) IBOutlet NSLayoutConstraint *barLeading;
-@property (weak, nonatomic) IBOutlet NSLayoutConstraint *barTrailing;
-@property (weak, nonatomic) IBOutlet NSLayoutConstraint *barButtonWidth;
-@property (weak, nonatomic) IBOutlet NSLayoutConstraint *barHeight;
-@property (weak, nonatomic) IBOutlet UIView *settingsBadge;
-
-@property (weak, nonatomic) IBOutlet UIButton *infoButton;
-@property (weak, nonatomic) IBOutlet UIButton *pasteButton;
-@property (weak, nonatomic) IBOutlet UIButton *hideKeyboardButton;
+@property (nonatomic) TerminalAccessory *barView;
 
 @property int sessionPid;
 @property (nonatomic) Terminal *sessionTerminal;
@@ -76,6 +57,8 @@
 #endif
 
     self.terminal = self.terminal;
+    self.barView = [[TerminalAccessory alloc] initWithTerminal:self.termView controller:self];
+    [self _updateStyleFromPreferences:NO];
     [self.termView becomeFirstResponder];
 
     NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
@@ -92,33 +75,6 @@
                    name:FsUpdatedNotification
                  object:nil];
 
-
-    [self _updateStyleFromPreferences:NO];
-    
-    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
-        [self.bar removeArrangedSubview:self.hideKeyboardButton];
-        [self.hideKeyboardButton removeFromSuperview];
-    }
-    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
-        self.barHeight.constant = 36;
-    } else {
-        self.barHeight.constant = 43;
-    }
-    
-    // SF Symbols is cool
-    if (@available(iOS 13, *)) {
-        [self.infoButton setImage:[UIImage systemImageNamed:@"gear"] forState:UIControlStateNormal];
-        [self.pasteButton setImage:[UIImage systemImageNamed:@"doc.on.clipboard"] forState:UIControlStateNormal];
-        [self.hideKeyboardButton setImage:[UIImage systemImageNamed:@"keyboard.chevron.compact.down"] forState:UIControlStateNormal];
-        
-        [self.tabKey setTitle:nil forState:UIControlStateNormal];
-        [self.tabKey setImage:[UIImage systemImageNamed:@"arrow.right.to.line.alt"] forState:UIControlStateNormal];
-        [self.controlKey setTitle:nil forState:UIControlStateNormal];
-        [self.controlKey setImage:[UIImage systemImageNamed:@"control"] forState:UIControlStateNormal];
-        [self.escapeKey setTitle:nil forState:UIControlStateNormal];
-        [self.escapeKey setImage:[UIImage systemImageNamed:@"escape"] forState:UIControlStateNormal];
-    }
-    
     [UserPreferences.shared observe:@[@"hideStatusBar"] options:0 owner:self usingBlock:^(typeof(self) self) {
         dispatch_async(dispatch_get_main_queue(), ^{
             [self setNeedsStatusBarAppearanceUpdate];
@@ -299,13 +255,8 @@
         self.view.backgroundColor = [[UIColor alloc] ish_initWithHexString:UserPreferences.shared.palette.backgroundColor];
         UIKeyboardAppearance keyAppearance = UserPreferences.shared.keyboardAppearance;
         self.termView.keyboardAppearance = keyAppearance;
-        for (BarButton *button in self.barButtons) {
-            button.keyAppearance = keyAppearance;
-        }
-        UIColor *tintColor = keyAppearance == UIKeyboardAppearanceLight ? UIColor.blackColor : UIColor.whiteColor;
-        for (UIControl *control in self.barControls) {
-            control.tintColor = tintColor;
-        }
+        self.barView.overrideUserInterfaceStyle = keyAppearance == UIKeyboardAppearanceLight ?
+            UIUserInterfaceStyleLight : UIUserInterfaceStyleDark;
     }];
     UIView *oldBarView = self.termView.inputAccessoryView;
     if (UserPreferences.shared.hideExtraKeysWithExternalKeyboard && self.hasExternalKeyboard) {
@@ -326,7 +277,7 @@
 }
 
 - (void)_updateBadge {
-    self.settingsBadge.hidden = !FsNeedsRepositoryUpdate();
+    [self.barView showSettingsBadge:FsNeedsRepositoryUpdate()];
 }
 
 - (UIStatusBarStyle)preferredStatusBarStyle {
@@ -420,55 +371,6 @@
     [self.termView resignFirstResponder];
 }
 
-- (void)resizeBar {
-    CGSize bar = self.barView.bounds.size;
-    // set sizing parameters on bar
-    // numbers stolen from iVim and modified somewhat
-    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
-        // phone
-        [self setBarHorizontalPadding:6 verticalPadding:6 buttonWidth:32];
-    } else if (bar.width >= 450) {
-        // wide ipad
-        [self setBarHorizontalPadding:15 verticalPadding:8 buttonWidth:43];
-    } else {
-        // narrow ipad (slide over)
-        [self setBarHorizontalPadding:10 verticalPadding:8 buttonWidth:36];
-    }
-    [UIView performWithoutAnimation:^{
-        [self.barView layoutIfNeeded];
-    }];
-}
-
-- (void)setBarHorizontalPadding:(CGFloat)horizontal verticalPadding:(CGFloat)vertical buttonWidth:(CGFloat)buttonWidth {
-    self.barLeading.constant = self.barTrailing.constant = horizontal;
-    self.barTop.constant = self.barBottom.constant = vertical;
-    self.barButtonWidth.constant = buttonWidth;
-}
-
-- (IBAction)pressEscape:(id)sender {
-    [self pressKey:@"\x1b"];
-}
-- (IBAction)pressTab:(id)sender {
-    [self pressKey:@"\t"];
-}
-- (void)pressKey:(NSString *)key {
-    [self.termView insertText:key];
-}
-
-- (IBAction)pressControl:(id)sender {
-    self.controlKey.selected = !self.controlKey.selected;
-}
-    
-- (IBAction)pressArrow:(ArrowBarButton *)sender {
-    switch (sender.direction) {
-        case ArrowUp: [self pressKey:[self.terminal arrow:'A']]; break;
-        case ArrowDown: [self pressKey:[self.terminal arrow:'B']]; break;
-        case ArrowLeft: [self pressKey:[self.terminal arrow:'D']]; break;
-        case ArrowRight: [self pressKey:[self.terminal arrow:'C']]; break;
-        case ArrowNone: break;
-    }
-}
-
 - (void)switchTerminal:(UIKeyCommand *)sender {
     unsigned i = (unsigned) sender.input.integerValue;
     if (i == 7)
@@ -538,19 +440,6 @@
     if (_terminal == _sessionTerminal)
         self.terminal = sessionTerminal;
     _sessionTerminal = sessionTerminal;
-}
-
-@end
-
-@interface BarView : UIInputView
-@property (weak) IBOutlet TerminalViewController *terminalViewController;
-@property (nonatomic) IBInspectable BOOL allowsSelfSizing;
-@end
-@implementation BarView
-@dynamic allowsSelfSizing;
-
-- (void)layoutSubviews {
-    [self.terminalViewController resizeBar];
 }
 
 @end
